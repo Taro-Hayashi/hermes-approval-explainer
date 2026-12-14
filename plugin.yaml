@@ -1,0 +1,42 @@
+manifest_version: 2
+api_version: 1
+name: approval-explainer
+version: "0.1.0"
+requires_hermes: ">=0.22.0"
+author: Taro-Hayashi
+license: MIT
+homepage: https://github.com/Taro-Hayashi/hermes-approval-explainer
+description: >-
+  Explains pending Hermes approval prompts in the user's display language using a growable local
+  dictionary with LLM fallback, shown in a Desktop tool panel only while an approval is waiting.
+tags:
+  - approvals
+  - safety
+  - desktop
+  - i18n
+  - explainer
+requires_env: []
+provides_hooks:
+  - on_session_prompt
+  - on_session_prompt_settled
+config_schema:
+  language:
+    type: str
+    default: "auto"
+    label: "Explanation Language"
+    description: "Language code for explanations ('auto' follows Hermes display.language, e.g. ja, en, de)."
+  use_llm:
+    type: bool
+    default: true
+    label: "Use LLM Fallback"
+    description: "When a command or rule is not in the dictionary, ask the configured auxiliary LLM to explain it."
+  llm_timeout:
+    type: float
+    default: 20.0
+    label: "LLM Timeout (seconds)"
+    description: "Maximum seconds to wait for an LLM explanation before falling back to the raw rule label."
+  auto_open_panel:
+    type: bool
+    default: true
+    label: "Auto-Open Panel on Approval"
+    description: "Open the Desktop tool panel automatically when an approval arrives and close it once all approvals settle."

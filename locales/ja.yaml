@@ -1,0 +1,294 @@
+language_name: Japanese
+
+ui:
+  panel_title: "承認内容の解説"
+  pending_count: "{count}件の承認待ち"
+  empty_state: "現在、承認待ちの操作はありません。"
+  loading_explanation: "解説を作成しています..."
+  original_command: "実行されるコマンド"
+  rule_label: "該当ルール"
+  summary_label: "この操作の内容"
+  impact_label: "影響範囲"
+  reversibility_label: "元に戻せるか"
+  risk_label: "危険度"
+  normalized_key_label: "辞書キー"
+  source_user_dictionary: "ユーザー辞書"
+  source_builtin_dictionary: "同梱辞書"
+  source_llm: "LLM 生成"
+  source_fallback: "フォールバック"
+  llm_notice: "補助 LLM による解説です。承認前に必ず上の元のコマンドを確認してください。"
+  save_to_dict: "辞書に保存"
+  saved_to_dict: "辞書に保存しました"
+  update_dict: "辞書を更新"
+  ask_llm: "このコマンドを LLM で詳しく解説"
+  ask_llm_loading: "LLM で解析中..."
+  delete_entry: "削除"
+  close_panel: "閉じる"
+  risk_low: "低"
+  risk_medium: "中"
+  risk_high: "高"
+  risk_critical: "極めて高"
+  rev_reversible: "元に戻せる"
+  rev_partially_reversible: "一部のみ復旧可能"
+  rev_irreversible: "元に戻せない"
+  rev_unknown: "不明"
+  fallback_summary: "辞書に一致する項目がありませんでした。下の元のコマンドとルール名を確認してください。"
+  fallback_impact: "対象パスやオプションを確認してから判断してください。"
+  llm_error_invalid_response: "補助モデルの応答形式が不正でした。"
+  settings_title: "承認内容の解説（Approval Explainer）"
+  settings_subtitle: "ユーザー辞書の管理と、現在の表示言語（display.language）での解説テストができます。"
+  settings_active_language: "現在の解説言語"
+  settings_builtin_stats: "同梱辞書"
+  settings_test_title: "解説テスト"
+  settings_test_command_placeholder: "例: rm -rf /tmp/hermes-approval-test"
+  settings_test_rule_placeholder: "任意の Hermes ルール名（例: delete in root path）"
+  settings_test_run: "解説する（辞書優先 + LLM）"
+  settings_test_run_llm: "LLM で直接解説"
+  settings_user_dict_title: "保存済みのユーザー辞書"
+  settings_user_dict_empty: "まだユーザー辞書に登録はありません。LLM 解説が出たときに「辞書に保存」を押すと次回から即表示されます。"
+  settings_refresh: "再読み込み"
+
+commands:
+  "rm -rf <PATH>":
+    summary: "指定したファイルやフォルダ配下を、確認なしで強制的に完全削除します。"
+    impact: "指定パスのファイル・サブフォルダがゴミ箱を経由せず完全に消えます。削除先が意図したパス（例: /tmp 等）か確認してください。"
+    reversibility: irreversible
+    risk: high
+  "chmod 777 <PATH>":
+    summary: "対象ファイル・フォルダに対して、このマシンの全ユーザーへ読み取り・書き込み・実行権限を付与します。"
+    impact: "他のユーザーやプロセスからも内容を書き換えたり実行したりできる状態になります。"
+    reversibility: reversible
+    risk: medium
+  "git push --force <REMOTE> <BRANCH>":
+    summary: "リモート Git ブランチの履歴をローカルの履歴で強制上書きします。"
+    impact: "リモート側にだけあるコミットが消える可能性があり、共有ブランチでは履歴が壊れます。"
+    reversibility: partially_reversible
+    risk: high
+  "git push -f <REMOTE> <BRANCH>":
+    summary: "リモート Git ブランチの履歴をローカルの履歴で強制上書きします。"
+    impact: "リモート側にだけあるコミットが消える可能性があり、共有ブランチでは履歴が壊れます。"
+    reversibility: partially_reversible
+    risk: high
+  "git reset --hard":
+    summary: "作業ツリーとステージングにある未コミットの変更をすべて破棄して元に戻します。"
+    impact: "コミットしていない編集内容がすべて消去されます。"
+    reversibility: irreversible
+    risk: high
+
+rules:
+  "delete in root path":
+    summary: "`/` から始まる絶対パスを指定してファイルやフォルダを削除します。"
+    impact: "指定された絶対パスのファイルがゴミ箱に入らず完全削除されます。一時フォルダなど消してよい場所か確認してください。"
+    reversibility: irreversible
+    risk: high
+  "recursive delete":
+    summary: "フォルダとその中身をすべて再帰的に削除します。"
+    impact: "対象フォルダ内のファイルとサブフォルダが完全に削除されます。"
+    reversibility: irreversible
+    risk: high
+  "recursive delete (long flag)":
+    summary: "`--recursive` などのオプションでフォルダ配下を再帰的に削除します。"
+    impact: "対象フォルダ内のファイルとサブフォルダが完全に削除されます。"
+    reversibility: irreversible
+    risk: high
+  "world/other-writable permissions":
+    summary: "システム上の全ユーザーから書き込み可能な権限（`chmod 777` や `o+w` 等）に変更します。"
+    impact: "任意のローカルユーザーやプロセスからファイルを改変できる状態になります。"
+    reversibility: reversible
+    risk: medium
+  "recursive world/other-writable (long flag)":
+    summary: "フォルダ配下を再帰的に全ユーザー書き込み可能な権限へ変更します。"
+    impact: "対象配下のすべてのファイル・フォルダが他ユーザーから書き換え可能になります。"
+    reversibility: reversible
+    risk: high
+  "recursive chown to root":
+    summary: "ファイルやフォルダの所有者を再帰的に `root` に変更します。"
+    impact: "通常ユーザー権限では対象ファイルの編集や削除ができなくなる場合があります。"
+    reversibility: reversible
+    risk: medium
+  "recursive chown to root (long flag)":
+    summary: "ファイルやフォルダの所有者を再帰的に `root` に変更します。"
+    impact: "通常ユーザー権限では対象ファイルの編集や削除ができなくなる場合があります。"
+    reversibility: reversible
+    risk: medium
+  "git force push (rewrites remote history)":
+    summary: "リモートリポジトリの履歴を強制プッシュで書き換えます。"
+    impact: "リモートにある既存コミットが上書きされ、他の作業環境と整合性が崩れることがあります。"
+    reversibility: partially_reversible
+    risk: high
+  "git force push short flag (rewrites remote history)":
+    summary: "`-f` による強制プッシュでリモートリポジトリの履歴を書き換えます。"
+    impact: "リモートにある既存コミットが上書きされ、他の作業環境と整合性が崩れることがあります。"
+    reversibility: partially_reversible
+    risk: high
+  "git reset --hard (destroys uncommitted changes)":
+    summary: "未コミットの変更をすべて破棄して指定コミットの状態に戻します。"
+    impact: "コミットしていない変更は元に戻せません。"
+    reversibility: irreversible
+    risk: high
+  "git clean with force (deletes untracked files)":
+    summary: "Git 管理外の未追跡ファイル（やフォルダ）を強制削除します。"
+    impact: "コミットされていない新規ファイルや生成物が完全に消去されます。"
+    reversibility: irreversible
+    risk: high
+  "git branch force delete":
+    summary: "未マージのコミットがあっても Git ブランチを強制削除します。"
+    impact: "ブランチ名が消え、未マージの変更は reflog 以外から辿れなくなります。"
+    reversibility: partially_reversible
+    risk: medium
+  "git branch force delete (long flags)":
+    summary: "未マージのコミットがあっても Git ブランチを強制削除します。"
+    impact: "ブランチ名が消え、未マージの変更は reflog 以外から辿れなくなります。"
+    reversibility: partially_reversible
+    risk: medium
+  "pipe remote content to shell":
+    summary: "ネット上から取得したスクリプトを中身を確認せずそのままシェルで実行します。"
+    impact: "外部のスクリプトが現在のユーザー権限でそのまま実行されます。送信元 URL が信頼できるか確認してください。"
+    reversibility: unknown
+    risk: critical
+  "execute remote script via process substitution":
+    summary: "ネット上のスクリプトをプロセス置換で直接シェル実行します。"
+    impact: "外部コードが現在のユーザー権限でそのまま実行されます。"
+    reversibility: unknown
+    risk: critical
+  "pipe decoded content to shell (possible command obfuscation)":
+    summary: "Base64 等でエンコードされた文字列を復号してそのままシェル実行します。"
+    impact: "実行内容が隠蔽されている可能性があります。復号前の中身が分からない場合は拒否を推奨します。"
+    reversibility: unknown
+    risk: critical
+  "chmod +x followed by immediate execution":
+    summary: "ファイルに実行権限を付与して直後にそのまま実行します。"
+    impact: "対象スクリプトやバイナリが現在の権限で実行されます。"
+    reversibility: unknown
+    risk: high
+  "stop/restart system service":
+    summary: "システムまたはユーザーサービスを停止・再起動・無効化します。"
+    impact: "対象サービスで動いているプロセスが一時停止または終了します。"
+    reversibility: reversible
+    risk: medium
+  "stop/restart hermes gateway (kills running agents)":
+    summary: "Hermes の gateway サービスを停止または再起動します。"
+    impact: "実行中のエージェントの応答やチャット接続がいったん切断されます。"
+    reversibility: reversible
+    risk: medium
+  "hermes update (restarts gateway, kills running agents)":
+    summary: "Hermes 本体を更新して gateway を再起動します。"
+    impact: "Hermes が新しいバージョンへ更新され、進行中のセッションは再起動されます。"
+    reversibility: partially_reversible
+    risk: medium
+  "hermes config set approval settings":
+    summary: "Hermes の承認ポリシー設定をコマンドから書き換えます。"
+    impact: "以降の危険コマンドのチェック強度や許可リストが変わります。"
+    reversibility: reversible
+    risk: high
+  "force kill processes":
+    summary: "指定プロセスを即座に強制終了（`kill -9` 等）します。"
+    impact: "対象プロセスは保存処理や後片付けを行わず終了します。"
+    reversibility: partially_reversible
+    risk: medium
+  "overwrite system config":
+    summary: "`/etc` などのシステム設定ファイルを書き換えます。"
+    impact: "OS 全体の動作やネットワーク・認証設定に影響する可能性があります。"
+    reversibility: partially_reversible
+    risk: high
+  "overwrite system file via tee":
+    summary: "`tee` を使ってシステムファイルを上書きします。"
+    impact: "対象システムファイルの既存内容が書き換わります。"
+    reversibility: partially_reversible
+    risk: high
+  "overwrite system file via redirection":
+    summary: "リダイレクト（`>`）でシステムファイルを上書きします。"
+    impact: "対象システムファイルの既存内容が消えて新しい内容に置き換わります。"
+    reversibility: partially_reversible
+    risk: high
+  "in-place edit of system config":
+    summary: "システム設定ファイルを直接その場で編集します。"
+    impact: "システム設定が書き換わり、即時または再読み込み後に反映されます。"
+    reversibility: partially_reversible
+    risk: high
+  "overwrite project env/config file":
+    summary: "プロジェクトの `.env` や設定ファイルを上書き・編集します。"
+    impact: "API キーや接続先、動作設定が変わる可能性があります。"
+    reversibility: partially_reversible
+    risk: high
+  "in-place edit of sensitive credential/SSH/shell-rc path":
+    summary: "SSH 鍵・認証情報・シェル設定（`.bashrc` / `.zshrc` 等）を直接編集します。"
+    impact: "SSH 接続や保存済み認証情報、今後のシェル起動時の挙動に影響します。"
+    reversibility: partially_reversible
+    risk: high
+  "in-place edit of Hermes config/env":
+    summary: "Hermes 自身の `config.yaml` や `.env` を直接編集します。"
+    impact: "使用モデル・認証情報・承認設定など Hermes 全体の動作が変わります。"
+    reversibility: partially_reversible
+    risk: high
+  "delete/move/wipe Hermes home or session store":
+    summary: "`~/.hermes` 配下の設定やセッション DB を削除・移動します。"
+    impact: "会話履歴・設定・プラグイン・認証情報が失われる恐れがあります。"
+    reversibility: irreversible
+    risk: critical
+  "docker compose restart/stop/kill/down (container lifecycle)":
+    summary: "Docker Compose のコンテナ群を停止・再起動・破棄します。"
+    impact: "Compose 上で動いているサービスが停止します（`-v` 付きの場合はボリュームも削除されます）。"
+    reversibility: partially_reversible
+    risk: medium
+  "docker/podman rm (container destruction)":
+    summary: "Docker / Podman コンテナを削除します。"
+    impact: "ボリューム外に保存されていたコンテナ内の状態は完全に消えます。"
+    reversibility: irreversible
+    risk: medium
+  "docker/podman volume rm/prune (volume data destruction)":
+    summary: "Docker / Podman の永続ボリュームを削除します。"
+    impact: "ボリューム内に保存された DB やアプリのデータが完全に失われます。"
+    reversibility: irreversible
+    risk: critical
+  "sql drop":
+    summary: "SQL の `DROP` 文でテーブルやデータベースを削除します。"
+    impact: "対象のテーブル・データベースと中の全データが完全に失われます。"
+    reversibility: irreversible
+    risk: critical
+  "sql delete without where":
+    summary: "`WHERE` 条件なしの SQL `DELETE` 文を実行します。"
+    impact: "対象テーブルの全レコードが削除されます。"
+    reversibility: irreversible
+    risk: critical
+  "sql truncate":
+    summary: "SQL の `TRUNCATE` 文でテーブルの全行を消去します。"
+    impact: "対象テーブルの全データが一括で空になります。"
+    reversibility: irreversible
+    risk: critical
+  "find -delete":
+    summary: "`find` で一致したファイルをそのまま削除します。"
+    impact: "条件に一致したすべてのファイルが確認なしで完全削除されます。"
+    reversibility: irreversible
+    risk: high
+  "xargs with rm":
+    summary: "標準入力から渡されたパス一覧を `rm` で一括削除します。"
+    impact: "パイプで渡されたすべての対象ファイルが完全削除されます。"
+    reversibility: irreversible
+    risk: high
+  "package manager uninstall":
+    summary: "パッケージマネージャでソフトウェアをアンインストールします。"
+    impact: "対象パッケージとそれに依存するツール・機能が動かなくなる場合があります。"
+    reversibility: reversible
+    risk: medium
+  "sudo with privilege flag (stdin/askpass/shell/list)":
+    summary: "`sudo` による管理者権限でコマンドを実行します。"
+    impact: "通常ユーザーでは触れないシステムファイルや設定を変更できます。"
+    reversibility: unknown
+    risk: high
+  "approval:access":
+    summary: "ローカルのフォルダやファイルへのアクセス許可を求めています。"
+    impact: "指定されたディレクトリへの読み取りまたは読み書きが許可されます。"
+    reversibility: reversible
+    risk: medium
+  "approval:network":
+    summary: "外部のネットワークホストへの接続許可を求めています。"
+    impact: "指定されたホストとのデータ送受信が許可されます。"
+    reversibility: reversible
+    risk: medium
+  "approval:elevated":
+    summary: "管理者パスワードを使って特権（sudo）でコマンドを実行しようとしています。"
+    impact: "通常ユーザーでは変更できないシステム領域や設定へアクセスできます。"
+    reversibility: unknown
+    risk: high
+
