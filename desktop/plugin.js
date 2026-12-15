@@ -53,6 +53,7 @@ const DEFAULT_UI = {
 
 const $pendingItems = atom([])
 const $uiStrings = atom(DEFAULT_UI)
+const $focusedSessionId = atom('')
 
 const RISK_STYLES = {
   low: { background: 'rgba(34, 197, 94, 0.14)', color: '#16a34a', border: '1px solid rgba(34, 197, 94, 0.35)' },
@@ -263,6 +264,21 @@ function detectClientLanguage() {
   return ''
 }
 
+function focusSessionAtom() {
+  return host.state?.focusedSessionId ?? host.state?.activeSessionId ?? null
+}
+
+function readFocusedSessionId() {
+  const focusAtom = focusSessionAtom()
+  if (!focusAtom || typeof focusAtom.get !== 'function') return ''
+  return String(focusAtom.get() || '').trim()
+}
+
+function filterVisibleItems(items, focusedSessionId, hasFocusState) {
+  if (!hasFocusState) return items
+  return items.filter(item => !item.sessionId || item.sessionId === focusedSessionId)
+}
+
 function activeRoute() {
   return {
     connectionId: host.state?.connectionId?.get?.() || '',
@@ -449,7 +465,9 @@ function ApprovalCard({ item, ui, onAskLlm, onSaveToDict }) {
 
 function ApprovalExplainerPanel({ onClose, onAskLlm, onSaveToDict }) {
   const items = useValue($pendingItems)
+  const focusedSessionId = useValue($focusedSessionId)
   const ui = useValue($uiStrings)
+  const visibleItems = filterVisibleItems(items, focusedSessionId, Boolean(focusSessionAtom()))
 
   return h(
     'div',
@@ -461,7 +479,7 @@ function ApprovalExplainerPanel({ onClose, onAskLlm, onSaveToDict }) {
         'div',
         null,
         h('h2', { style: STYLES.title }, tr(ui, 'panel_title')),
-        h('p', { style: STYLES.sub }, tr(ui, 'pending_count', { count: items.length }))
+        h('p', { style: STYLES.sub }, tr(ui, 'pending_count', { count: visibleItems.length }))
       ),
       h(
         'button',
@@ -469,9 +487,9 @@ function ApprovalExplainerPanel({ onClose, onAskLlm, onSaveToDict }) {
         tr(ui, 'close_panel')
       )
     ),
-    items.length === 0
+    visibleItems.length === 0
       ? h('p', { style: STYLES.sub }, tr(ui, 'empty_state'))
-      : items.map(item =>
+      : visibleItems.map(item =>
           h(ApprovalCard, {
             key: item.id,
             item,
@@ -828,11 +846,32 @@ export default {
       })
     }
 
+    const getVisiblePendingItems = () =>
+      filterVisibleItems($pendingItems.get(), $focusedSessionId.get(), Boolean(focusSessionAtom()))
+
     const maybeCloseIfEmpty = () => {
-      if ($pendingItems.get().length === 0) {
+      if (getVisiblePendingItems().length === 0) {
         closePanel()
       }
     }
+
+    const syncPanelVisibility = ({ openIfVisible = false } = {}) => {
+      if (getVisiblePendingItems().length === 0) {
+        closePanel()
+      } else if (openIfVisible) {
+        openPanel()
+      }
+    }
+
+    const focusAtom = focusSessionAtom()
+    $focusedSessionId.set(readFocusedSessionId())
+    const unlistenFocus =
+      focusAtom && typeof focusAtom.listen === 'function'
+        ? focusAtom.listen(nextSessionId => {
+            $focusedSessionId.set(String(nextSessionId || '').trim())
+            syncPanelVisibility({ openIfVisible: true })
+          })
+        : null
 
     const checkApproval = async event => {
       const payload = event?.payload || {}
@@ -844,7 +883,7 @@ export default {
       const command = String(payload.command || '')
       const description = String(payload.description || '')
       const kind = String(payload.kind || 'command')
-      const sessionId = String(event?.session_id || '')
+      const sessionId = String(event?.session_id || payload.session_id || '').trim()
       checking.set(id, sessionId)
       try {
         // The standard approval event can arrive from any profile. Only an
@@ -866,7 +905,7 @@ export default {
           saved: false,
           llmLoading: false,
         }, { create: true })
-        openPanel()
+        syncPanelVisibility({ openIfVisible: true })
 
         const result = await callPluginRpc('explain', {
           command,
@@ -907,13 +946,14 @@ export default {
       const route = approvalRoute(event)
       if (!id || !exp || !route || settledIds.has(id) || payload.auto_open_panel !== true) return
       if ($pendingItems.get().some(item => item.id === id && item.explanation)) return
+      const existed = $pendingItems.get().some(item => item.id === id)
 
       if (exp.ui) {
         $uiStrings.set({ ...DEFAULT_UI, ...exp.ui })
       }
 
       updatePendingItem(id, {
-        sessionId: String(payload.session_id || event?.session_id || ''),
+        sessionId: String(payload.session_id || event?.session_id || '').trim(),
         profile: route,
         command: String(exp.command || ''),
         description: String(exp.description || ''),
@@ -922,35 +962,68 @@ export default {
         explanation: exp,
         error: '',
       }, { create: true })
-      openPanel()
+      if (!existed) {
+        syncPanelVisibility({ openIfVisible: true })
+      }
     })
 
-    const settleFromEvent = event => {
-      const payload = event?.payload || {}
-      const id = String(payload.prompt_id || payload.request_id || '').trim()
-      if (id) {
+    const clearPendingIds = ids => {
+      for (const rawId of ids) {
+        const id = String(rawId || '').trim()
+        if (!id) continue
         markSettled(id)
         checking.delete(id)
         removePendingById(id)
-      } else if (event?.session_id) {
-        const sessionId = String(event.session_id)
-        for (const [pendingId, pendingSessionId] of checking) {
-          if (pendingSessionId === sessionId) {
-            markSettled(pendingId)
-            checking.delete(pendingId)
-          }
-        }
-        for (const item of $pendingItems.get()) {
-          if (item.sessionId === sessionId) markSettled(item.id)
-        }
-        removePendingBySession(sessionId)
       }
+    }
+
+    const clearSessionPending = sessionId => {
+      const sid = String(sessionId || '').trim()
+      if (!sid) return
+      for (const [pendingId, pendingSessionId] of checking) {
+        if (pendingSessionId === sid) {
+          markSettled(pendingId)
+          checking.delete(pendingId)
+        }
+      }
+      for (const item of $pendingItems.get()) {
+        if (item.sessionId === sid) markSettled(item.id)
+      }
+      removePendingBySession(sid)
+    }
+
+    const settleFromEvent = event => {
+      const payload = event?.payload || {}
+      const singleId = String(payload.prompt_id || payload.request_id || '').trim()
+      const batchIds = Array.isArray(payload.request_ids)
+        ? payload.request_ids.map(v => String(v || '').trim()).filter(Boolean)
+        : []
+      const sessionId = String(event?.session_id || payload.session_id || '').trim()
+
+      if (singleId) {
+        clearPendingIds([singleId])
+      } else if (batchIds.length > 0) {
+        clearPendingIds(batchIds)
+      } else if (sessionId) {
+        clearSessionPending(sessionId)
+      }
+      maybeCloseIfEmpty()
+    }
+
+    const clearSessionFromEvent = event => {
+      const payload = event?.payload || {}
+      const sessionId = String(event?.session_id || payload.session_id || '').trim()
+      if (!sessionId) return
+      clearSessionPending(sessionId)
       maybeCloseIfEmpty()
     }
 
     ctx.onEvent('approval.settled', settleFromEvent)
     ctx.onEvent('approval.cancelled', settleFromEvent)
     ctx.onEvent(`${RPC_PREFIX}.settled`, settleFromEvent)
+    ctx.onEvent('session.reclaimed', clearSessionFromEvent)
+    ctx.onEvent('message.complete', clearSessionFromEvent)
+    ctx.onEvent('error', clearSessionFromEvent)
 
     ctx.registerSettingsPage?.({
       id: 'main',
@@ -960,8 +1033,12 @@ export default {
     })
 
     ctx.onDispose(() => {
+      if (typeof unlistenFocus === 'function') {
+        unlistenFocus()
+      }
       checking.clear()
       $pendingItems.set([])
+      $focusedSessionId.set('')
       closePanel()
     })
   },
