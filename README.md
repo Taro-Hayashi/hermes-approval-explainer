@@ -1,19 +1,25 @@
-# hermes-approval-explainer
+# Approval Explainer for Hermes Agent
 
-A Hermes Agent unified plugin (Python backend + Desktop/Webapp UI) that explains pending approval requests in your configured `display.language`.
+A [Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin that helps you understand pending approval requests before deciding whether to allow or reject them. It combines a Python backend with a Desktop/Webapp tool panel and explains commands in your preferred language.
+
+![Approval Explainer showing the command, impact, risk and reversibility beside the Hermes approval card](img/approval-explainer.png)
+
+*The built-in dictionary explains a pending directory deletion alongside the original Hermes approval card.*
+
+## Features
 
 When Hermes asks for approval on a dangerous command, a tool panel opens automatically with:
 - A plain-language summary of what the command does
 - Affected scope / impact
 - Risk level (`low` / `medium` / `high` / `critical`) and reversibility (`reversible` / `partially_reversible` / `irreversible` / `unknown`)
-- The original redacted command and Hermes rule name (always preserved verbatim)
+- The command and triggered Hermes rule, with secrets redacted
 - One-click **Save to dictionary** so LLM-generated explanations are reused instantly next time
 
 Once all pending approvals are answered or cancelled, the panel closes automatically.
 
 ## How it works
 
-1. **Language resolution**: follows `plugins.entries.approval-explainer.settings.language` when explicitly set, otherwise Hermes `display.language` (falling back to English). UI strings and built-in rules live in `locales/<lang>.yaml` (`en.yaml` and `ja.yaml` included; easy to add more).
+1. **Language resolution** follows the plugin's explicit `language` setting, then an explicitly configured Hermes `display.language`, then the connected client's language, and finally the effective Hermes language or English. English and Japanese are included.
 2. **Two-layer dictionary**:
    - **User dictionary** (stored per profile in `plugin-data/approval-explainer/state.json`), keyed by normalized command (e.g. `rm -rf <PATH>`) or Hermes rule name.
    - **Built-in dictionary** covering common Hermes dangerous-command rules (`delete in root path`, `world/other-writable permissions`, `git force push`, `git reset --hard`, `pipe remote content to shell`, `docker volume rm`, `SQL DROP`, etc.).
@@ -21,11 +27,13 @@ Once all pending approvals are answered or cancelled, the panel closes automatic
 
 ## Install
 
+Requires Hermes Agent 0.22.0 or later and a compatible Desktop/Webapp client for the tool panel.
+
 ```bash
 hermes plugins install Taro-Hayashi/hermes-approval-explainer --enable
 ```
 
-Restart the gateway so both the Python backend and Desktop/Webapp surface load:
+Restart the Hermes gateway and reload the Desktop/Webapp client. For a systemd user service, for example:
 
 ```bash
 systemctl --user restart hermes-gateway
@@ -75,15 +83,30 @@ hermes approval-explainer dict delete --lang ja --type command "rm -rf <PATH>"
 
 ## Adding a new language
 
-Copy `locales/en.yaml` to `locales/<lang>.yaml` (for example `locales/de.yaml` or `locales/zh.yaml`), translate `language_name`, `ui`, `commands`, and `rules`, and restart Hermes. Even without a YAML file, setting `display.language` to any BCP-47 language code instructs the LLM fallback to answer in that language while UI labels fall back to English.
+Copy `locales/en.yaml` to `locales/<lang>.yaml` (for example `locales/de.yaml` or `locales/zh.yaml`), translate `language_name`, `ui`, `commands`, and `rules`, and restart Hermes. Without a matching locale file, UI labels and dictionary entries can fall back to English. The LLM receives the requested language when generating an explanation.
 
 ## Disclosure
 
 - Registers observer-only hooks (`on_session_prompt`, `on_session_prompt_settled`), plugin RPC methods (`plugin.approval-explainer.*`), one auxiliary task slot (`auxiliary.approval_explainer`), a CLI command (`hermes approval-explainer`), and a Desktop/Webapp tool panel + settings page using only `@hermes/plugin-sdk` and `react`.
 - Never approves, denies, or modifies Hermes approval decisions or the built-in approval card.
-- Reads Hermes' `display.language` via `hermes_cli.config.load_config_readonly` and stores user dictionary entries in profile-scoped `plugin-data/approval-explainer/state.json`.
-- When `use_llm` is enabled and no dictionary entry matches (or when requested manually), sends the force-redacted command and rule label through `ctx.llm` using your configured Hermes model/auxiliary route. No third-party endpoints, no telemetry, no shell commands, and no background daemons.
+- Reads Hermes' `display.language` via `hermes_cli.config.read_raw_config` and `load_config_readonly`. Saved explanations, redacted sample commands and rule labels are stored in profile-scoped `plugin-data/approval-explainer/state.json`.
+- When `use_llm` is enabled and no dictionary entry matches (or when requested manually), sends the command and rule label through Hermes' forced redaction before using `ctx.llm`. The configured model provider may receive this data, including when it is a remote service. The plugin makes no direct external network requests, collects no telemetry, stores no credentials, executes no shell commands, and runs no persistent background service.
+
+## Development
+
+Run the plugin tests with Python (pytest and PyYAML) and Node.js 22.15 or newer:
+
+```bash
+python -m pytest -q
+node --test tests/test_desktop_plugin.mjs
+```
+
+Validate the plugin using Hermes before submitting it to the plugin catalog:
+
+```bash
+hermes plugins validate . --install-deps
+```
 
 ## License
 
-MIT
+[MIT](LICENSE)
