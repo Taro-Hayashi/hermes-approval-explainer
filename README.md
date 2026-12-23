@@ -2,6 +2,8 @@
 
 A [Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin that helps you understand pending approval requests before deciding whether to allow or reject them. It combines a Python backend with a Desktop/Webapp tool panel and explains commands in your preferred language.
 
+Available on the [Hermes Marketplace](https://hermesagent.com/marketplace/approval-explainer).
+
 ![Approval Explainer showing the command, impact, risk and reversibility beside the Hermes approval card](img/approval-explainer.png)
 
 *The built-in dictionary explains a pending directory deletion alongside the original Hermes approval card.*
@@ -28,6 +30,14 @@ Once all pending approvals are answered or cancelled, the panel closes automatic
 ## Install
 
 Requires Hermes Agent 0.22.0 or later and a compatible Desktop/Webapp client for the tool panel.
+
+Install from the [Hermes Marketplace](https://hermesagent.com/marketplace/approval-explainer) or via the CLI catalog:
+
+```bash
+hermes plugins install approval-explainer --enable
+```
+
+To install directly from this repository instead:
 
 ```bash
 hermes plugins install Taro-Hayashi/hermes-approval-explainer --enable
